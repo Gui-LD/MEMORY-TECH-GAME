@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memória Tech</title>
+<style>
+  :root { --bg:#030712; --card:rgba(8,18,36,.82); --line:#15486b; --txt:#dff6ff; --mut:#7ea2c4; --ok:#2bffb0; --bad:#ff3d71; --acc:#21d4fd; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { background:var(--bg); }
+  body { font-family:ui-monospace,"Cascadia Code",Consolas,Menlo,monospace; background:radial-gradient(ellipse at top,#0b1d3a,var(--bg) 65%) fixed; color:var(--txt); min-height:100vh; display:flex; justify-content:center; padding:16px; }
+  #fundo { position:fixed; inset:0; width:100%; height:100%; z-index:-1; }
+  main { width:100%; max-width:820px; }
+  h1 { text-align:center; font-size:clamp(1.7rem,7vw,2.6rem); margin:4px 0 2px; letter-spacing:6px; text-transform:uppercase; text-shadow:0 0 8px var(--acc),0 0 28px var(--acc); }
+  h1 span { color:var(--ok); text-shadow:0 0 8px var(--ok),0 0 28px var(--ok); }
+  .sub { text-align:center; color:var(--mut); font-size:.72rem; letter-spacing:3px; margin-bottom:14px; }
+  .linha { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; margin-bottom:12px; font-size:.8rem; color:var(--mut); }
+  select, .linha button, .acoes button { font:inherit; color:var(--txt); background:var(--card); border:1px solid var(--line); border-radius:4px; padding:8px 12px; cursor:pointer; }
+  .linha button:hover, .acoes button:hover { border-color:var(--acc); box-shadow:0 0 12px var(--acc); }
+  .linha button[aria-pressed="true"] { border-color:var(--ok); color:var(--ok); }
+  .linha button[aria-pressed="false"] { color:var(--mut); }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .placar { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
+  .placar div { background:var(--card); border:1px solid var(--line); border-bottom:2px solid var(--acc); padding:4px; text-align:center; font-size:.65rem; color:var(--mut); text-transform:uppercase; }
+  .placar b { display:block; color:var(--acc); font-size:1.2rem; }
+  #tabuleiro { display:grid; grid-template-columns:repeat(var(--col),1fr); gap:8px; margin:0 auto; max-width:var(--larg); }
+  .carta { aspect-ratio:3/4; border:0; background:none; perspective:700px; cursor:pointer; font:inherit; color:var(--txt); min-width:0; }
+  .miolo { display:block; position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .4s; }
+  .carta.aberta .miolo { transform:rotateY(180deg); }
+  .face { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:4px; border:1px solid var(--line); border-radius:6px; backface-visibility:hidden; -webkit-backface-visibility:hidden; overflow:hidden; text-align:center; }
+  .verso { background:repeating-linear-gradient(45deg,rgba(33,212,253,.09) 0 6px,transparent 6px 14px),#08152c; font-size:clamp(1rem,4vw,1.6rem); color:var(--acc); }
+  .carta:hover .verso { border-color:var(--acc); box-shadow:0 0 14px var(--acc); }
+  .frente { transform:rotateY(180deg); background:#0b2340; border-color:var(--acc); box-shadow:inset 0 0 18px rgba(33,212,253,.25); }
+  .icone { font-size:clamp(1.6rem,8vw,2.8rem); line-height:1.1; }
+  .nome { font-size:clamp(.55rem,2.2vw,.8rem); font-weight:bold; overflow-wrap:anywhere; }
+  .def { font-size:clamp(.6rem,2.3vw,.85rem); line-height:1.3; color:var(--ok); }
+  .carta.par { cursor:default; }
+  .carta.par .frente { border-color:var(--ok); box-shadow:0 0 14px var(--ok), inset 0 0 18px rgba(43,255,176,.25); }
+  .carta.erro .frente { border-color:var(--bad); box-shadow:0 0 14px var(--bad); }
+  #msg { min-height:3em; margin:14px 0 6px; text-align:center; line-height:1.6; font-size:.9rem; }
+  #msg strong { color:var(--ok); }
+  .acoes { display:flex; justify-content:center; }
+  @media (prefers-reduced-motion:reduce) { .miolo { transition:none; } }
+</style>
+</head>
+<body>
+<canvas id="fundo" aria-hidden="true"></canvas>
+<main>
+  <h1>Memória <span>Tech</span></h1>
+  <p class="sub">// RESTAURAÇÃO DE DADOS EM ANDAMENTO</p>
+
+  <div class="linha">
+    <label>Modo: <select id="modo"><option value="icones">Ícones iguais</option><option value="conceitos">Termo ↔ definição</option></select></label>
+    <label>Nível: <select id="nivel"><option value="6">Fácil (6 pares)</option><option value="8" selected>Médio (8 pares)</option><option value="12">Difícil (12 pares)</option></select></label>
+  </div>
+  <div class="linha">
+    <button id="btnMusica">🎵 Música</button>
+    <button id="btnEfeitos">🔊 Efeitos</button>
+  </div>
+
+  <div class="placar">
+    <div>Jogadas<b id="jogadas">0</b></div>
+    <div>Pares<b id="pares">0</b></div>
+    <div>Tempo<b id="tempo">0:00</b></div>
+    <div>Recorde<b id="recorde">—</b></div>
+  </div>
+
+  <div id="tabuleiro"></div>
+  <div id="msg" role="status"></div>
+  <div class="acoes"><button id="btnNovo">↻ Novo jogo</button></div>
+</main>
+
+<script>
+// [ícone, termo, definição curta]
+const BANCO = [
+  ["💻","Notebook","Computador portátil"],
+  ["🖱️","Mouse","Move o cursor na tela"],
+  ["⌨️","Teclado","Entrada por teclas"],
+  ["🖨️","Impressora","Põe o digital no papel"],
+  ["💾","Backup","Cópia que salva o dia"],
+  ["🔒","Criptografia","Embaralha os dados"],
+  ["🧱","Firewall","Filtra o tráfego da rede"],
+  ["🎣","Phishing","Golpe que pesca senhas"],
+  ["☁️","Nuvem","Recursos via internet"],
+  ["🤖","Chatbot","Programa que conversa"],
+  ["🐞","Bug","Erro no código"],
+  ["📡","Roteador","Distribui a conexão"],
+  ["🗄️","Servidor","Responde requisições"],
+  ["🧠","Rede neural","Inspirada no cérebro"],
+  ["🐧","Linux","Sistema do pinguim"],
+  ["🌐","Navegador","Abre páginas da web"],
+  ["🔑","Senha","Segredo de acesso"],
+  ["🍪","Cookie","Dado salvo pelo site"],
+  ["🔋","Bateria","Guarda energia"],
+  ["📦","Contêiner","App com dependências"]
+];
+
+const $ = id => document.getElementById(id);
+let cartas, abertas, achados, jogadas, segundos, relogio, espera, total;
+
+function embaralhar(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+const formatar = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const chave = () => `memoriaTech_${$("modo").value}_${$("nivel").value}`;
+
+function lerRecorde() {
+  try { return JSON.parse(localStorage.getItem(chave())); } catch (e) { return null; }
+}
+
+function novoJogo() {
+  clearInterval(relogio); clearTimeout(espera);
+  relogio = null;
+  total = Number($("nivel").value);
+  abertas = []; achados = 0; jogadas = 0; segundos = 0;
+  const conceitos = $("modo").value === "conceitos";
+
+  cartas = embaralhar(embaralhar([...BANCO]).slice(0, total).flatMap(([icone, nome, def], id) =>
+    conceitos
+      ? [{ id, html: `<span class="icone">${icone}</span><span class="nome">${nome}</span>`, rotulo: nome },
+         { id, html: `<span class="def">${def}</span>`, rotulo: def }]
+      : [0, 1].map(() => ({ id, html: `<span class="icone">${icone}</span><span class="nome">${nome}</span>`, rotulo: nome }))
+  ));
+
+  $("tabuleiro").replaceChildren(...cartas.map((c, i) => {
+    const b = document.createElement("button");
+    b.className = "carta";
+    b.setAttribute("aria-label", `Carta ${i + 1}, fechada`);
+    b.innerHTML = `<span class="miolo" aria-hidden="true"><span class="face verso">&lt;/&gt;</span><span class="face frente">${c.html}</span></span>`;
+    b.onclick = () => virar(i);
+    c.el = b;
+    return b;
+  }));
+  $("msg").textContent = "Encontre os pares. O tempo começa na primeira carta.";
+  ajustarGrade();
+  atualizar();
+}
+
+function ajustarGrade() {
+  const estreita = innerWidth < 600;
+  const col = total === 12 ? (estreita ? 4 : 6) : total === 8 ? 4 : (estreita ? 3 : 4);
+  $("tabuleiro").style.setProperty("--col", col);
+  $("tabuleiro").style.setProperty("--larg", col === 6 ? "760px" : col === 4 ? "520px" : "390px");
+}
+
+function atualizar() {
+  $("jogadas").textContent = jogadas;
+  $("pares").textContent = `${achados}/${total}`;
+  $("tempo").textContent = formatar(segundos);
+  const r = lerRecorde();
+  $("recorde").textContent = r ? r.jogadas : "—";
+}
+
+function fechar() {
+  abertas.forEach(c => {
+    c.el.classList.remove("aberta", "erro");
+    c.el.setAttribute("aria-label", `Carta ${cartas.indexOf(c) + 1}, fechada`);
+  });
+  abertas = [];
+  clearTimeout(espera);
+}
+
+function virar(i) {
+  const carta = cartas[i];
+  if (carta.el.classList.contains("aberta")) return;
+  if (abertas.length === 2) fechar();   // não faz o jogador esperar
+  if (!relogio) relogio = setInterval(() => { segundos++; $("tempo").textContent = formatar(segundos); }, 1000);
+
+  carta.el.classList.add("aberta");
+  carta.el.setAttribute("aria-label", `Carta ${i + 1}: ${carta.rotulo}`);
+  abertas.push(carta);
+  efeito("virar");
+  if (abertas.length < 2) return;
+
+  jogadas++;
+  const [a, b] = abertas;
+  if (a.id === b.id) {
+    abertas.forEach(c => c.el.classList.add("par"));
+    abertas = []; achados++;
+    efeito("acerto");
+    $("msg").textContent = "✔ Par restaurado!";
+    if (achados === total) vencer();
+  } else {
+    abertas.forEach(c => c.el.classList.add("erro"));
+    efeito("erro");
+    $("msg").textContent = "✖ Dados não conferem.";
+    espera = setTimeout(fechar, $("modo").value === "conceitos" ? 1800 : 1000);
+  }
+  atualizar();
+}
+
+function vencer() {
+  clearInterval(relogio);
+  const r = lerRecorde();
+  const melhor = !r || jogadas < r.jogadas || (jogadas === r.jogadas && segundos < r.segundos);
+  if (melhor) try { localStorage.setItem(chave(), JSON.stringify({ jogadas, segundos })); } catch (e) {}
+  const estrelas = jogadas <= Math.ceil(total * 1.5) ? 3 : jogadas <= total * 2 ? 2 : 1;
+  $("msg").innerHTML = `<strong>✔ Sistema restaurado!</strong> ${"★".repeat(estrelas)}${"☆".repeat(3 - estrelas)}<br>${jogadas} jogadas em ${formatar(segundos)}${melhor ? " · novo recorde!" : ""}`;
+  setTimeout(() => efeito("vitoria"), 300);
+}
+
+// Áudio sintetizado (Web Audio): nenhum arquivo externo
+const som = { musica: true, efeitos: true };
+try {
+  som.musica = localStorage.getItem("memoriaTechMusica") !== "off";
+  som.efeitos = localStorage.getItem("memoriaTechEfeitos") !== "off";
+} catch (e) {}
+let audio, canalMusica, canalEfeitos, passo = 0, proximo = 0;
+
+function iniciarAudio() {   // navegadores só liberam áudio após um clique ou tecla
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audio) {
+    audio = new Ctx();
+    canalMusica = audio.createGain(); canalEfeitos = audio.createGain();
+    canalMusica.connect(audio.destination); canalEfeitos.connect(audio.destination);
+    aplicarSom();
+    setInterval(tocarTrilha, 100);
+  }
+  if (audio.state === "suspended" && !document.hidden) audio.resume();
+}
+function nota(canal, freq, inicio, dur, tipo, vol) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = tipo; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, inicio);
+  g.gain.exponentialRampToValueAtTime(vol, inicio + .015);
+  g.gain.exponentialRampToValueAtTime(0.0001, inicio + dur);
+  o.connect(g).connect(canal);
+  o.start(inicio); o.stop(inicio + dur + .02);
+}
+const hz = n => 440 * 2 ** ((n - 69) / 12);
+const ACORDES = [[45,57,60,64], [41,57,60,65], [48,55,60,64], [43,55,59,62]]; // Am F C G
+function tocarTrilha() {
+  if (!som.musica || audio.state !== "running") return;
+  if (proximo < audio.currentTime) proximo = audio.currentTime + .05;
+  while (proximo < audio.currentTime + .3) {
+    const [grave, ...ac] = ACORDES[Math.floor(passo / 16) % 4], i = passo % 16;
+    if (i === 0) ac.forEach(n => nota(canalMusica, hz(n), proximo, 3.4, "sine", .025));
+    if (i % 4 === 0) nota(canalMusica, hz(grave), proximo, .4, "triangle", .09);
+    if (i % 2 === 0) nota(canalMusica, hz(ac[[0,1,2,1][(i / 2) % 4]] + 12), proximo, .2, "triangle", .03);
+    proximo += .22; passo++;
+  }
+}
+const EFEITOS = {   // [nota, atraso, duração, timbre]
+  virar:   [[81,0,.06,"triangle"]],
+  acerto:  [[76,.08,.1,"sine"], [83,.16,.18,"sine"]],
+  erro:    [[43,.08,.18,"sawtooth"], [37,.2,.26,"sawtooth"]],
+  vitoria: [[72,0,.15,"square"], [76,.12,.15,"square"], [79,.24,.15,"square"], [84,.36,.45,"square"]]
+};
+function efeito(nome) {
+  if (!som.efeitos) return;
+  iniciarAudio();
+  if (!audio) return;
+  for (const [n, atraso, dur, tipo] of EFEITOS[nome])
+    nota(canalEfeitos, hz(n), audio.currentTime + atraso, dur, tipo, tipo === "sine" || tipo === "triangle" ? .16 : .07);
+}
+function aplicarSom() {
+  $("btnMusica").textContent = "🎵 Música: " + (som.musica ? "ligada" : "desligada");
+  $("btnEfeitos").textContent = (som.efeitos ? "🔊" : "🔇") + " Efeitos: " + (som.efeitos ? "ligados" : "desligados");
+  $("btnMusica").setAttribute("aria-pressed", som.musica);
+  $("btnEfeitos").setAttribute("aria-pressed", som.efeitos);
+  if (audio) {
+    canalMusica.gain.value = som.musica ? 1 : 0;
+    canalEfeitos.gain.value = som.efeitos ? 1 : 0;
+  }
+}
+function alternar(tipo) {
+  som[tipo] = !som[tipo];
+  try { localStorage.setItem(tipo === "musica" ? "memoriaTechMusica" : "memoriaTechEfeitos", som[tipo] ? "on" : "off"); } catch (e) {}
+  iniciarAudio(); aplicarSom();
+}
+$("btnMusica").onclick = () => alternar("musica");
+$("btnEfeitos").onclick = () => alternar("efeitos");
+addEventListener("pointerdown", iniciarAudio);
+addEventListener("keydown", iniciarAudio);
+document.addEventListener("visibilitychange", () => { if (audio) document.hidden ? audio.suspend() : audio.resume(); });
+
+// Fundo: trilhas de circuito com pulsos de dados
+const tela = $("fundo"), ctx = tela.getContext("2d");
+const parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let trilhas = [];
+function montarFundo() {
+  tela.width = innerWidth; tela.height = innerHeight;
+  trilhas = Array.from({ length: Math.ceil(innerWidth / 45) }, () => {
+    let x = Math.round(Math.random() * innerWidth / 30) * 30, y = Math.round(Math.random() * innerHeight / 30) * 30;
+    const p = [[x, y]];
+    for (let i = 0; i < 5; i++) {
+      const d = (Math.random() < .5 ? -1 : 1) * 30 * (1 + Math.floor(Math.random() * 4));
+      if (i % 2) y += d; else x += d;
+      p.push([x, y]);
+    }
+    return { p, t: Math.random() * 5, v: .006 + Math.random() * .012 };
+  });
+  pintar();
+}
+function pintar() {
+  ctx.clearRect(0, 0, tela.width, tela.height);
+  for (const tr of trilhas) {
+    ctx.strokeStyle = "rgba(33,212,253,.13)";
+    ctx.beginPath(); tr.p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    ctx.fillStyle = "rgba(33,212,253,.3)";
+    for (const [x, y] of [tr.p[0], tr.p[5]]) ctx.fillRect(x - 2, y - 2, 4, 4);
+    if (parado) continue;
+    tr.t = (tr.t + tr.v) % 5;
+    const i = Math.floor(tr.t), f = tr.t - i, [a, b] = [tr.p[i], tr.p[i + 1]];
+    ctx.fillStyle = "#2bffb0";
+    ctx.fillRect(a[0] + (b[0] - a[0]) * f - 2, a[1] + (b[1] - a[1]) * f - 2, 4, 4);
+  }
+}
+function animar() { pintar(); requestAnimationFrame(animar); }
+addEventListener("resize", () => { montarFundo(); ajustarGrade(); });
+
+$("btnNovo").onclick = novoJogo;
+$("modo").onchange = $("nivel").onchange = novoJogo;
+aplicarSom();
+montarFundo();
+if (!parado) animar();
+novoJogo();
+</script>
+</body>
+</html>
